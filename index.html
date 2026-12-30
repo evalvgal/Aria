@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Assistent virtual 3D conversacional multilingüe" />
+  <title>Assistent Virtual 3D</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>" />
+  <!-- Three.js via import map (ES modules des de CDN, sense build) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "@pixiv/three-vrm": "https://unpkg.com/@pixiv/three-vrm@3/lib/three-vrm.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ============ VISTA: Escena 3D (canvas a pantalla completa) ============ -->
+  <div id="scene-container" aria-hidden="true"></div>
+
+  <!-- ============ VISTA: Capa d'interfície ============ -->
+  <header id="top-bar" class="ui-layer">
+    <div id="assistant-status" class="status-pill">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="status-text">Carregant…</span>
+    </div>
+    <div class="top-bar-actions">
+      <select id="lang-selector" class="lang-select" title="Idioma del micròfon">
+        <option value="auto" selected>🌐 Idioma automàtic</option>
+        <option value="ca-ES">Català</option>
+        <option value="es-ES">Español</option>
+        <option value="en-US">English</option>
+        <option value="fr-FR">Français</option>
+        <option value="de-DE">Deutsch</option>
+        <option value="it-IT">Italiano</option>
+        <option value="pt-PT">Português</option>
+      </select>
+      <select id="avatar-selector" class="lang-select" title="Avatar">
+        <option value="home">👨 Home</option>
+        <option value="dona">👩 Dona</option>
+        <option value="custom">🔗 Enllaç propi</option>
+      </select>
+      <select id="voice-selector" class="lang-select" title="Veu" style="max-width:14rem"></select>
+      <button id="btn-settings" class="icon-btn" title="Configuració">⚙️</button>
+    </div>
+  </header>
+
+  <main id="chat-panel" class="ui-layer">
+    <div id="chat-messages" role="log" aria-live="polite"></div>
+    <form id="chat-form" autocomplete="off">
+      <input id="chat-input" type="text" placeholder="Escriu un missatge o parla amb el micròfon…" />
+      <button id="btn-mic" type="button" class="icon-btn" title="Micròfon (conversa contínua)">🎙️</button>
+      <button id="btn-send" type="submit" class="icon-btn" title="Enviar">➤</button>
+    </form>
+  </main>
+
+  <div id="subtitle" class="ui-layer hidden" aria-live="polite"></div>
+
+  <!-- ============ VISTA: Diàleg de configuració ============ -->
+  <dialog id="settings-dialog">
+    <div class="dialog-header">
+      <h2>⚙️ Configuració</h2>
+      <button id="btn-close-settings" class="icon-btn">✕</button>
+    </div>
+
+    <section class="settings-section">
+      <h3>🧠 Intel·ligència artificial</h3>
+      <label>
+        Proveïdor
+        <select id="set-provider">
+          <option value="gemini">Google Gemini (pla gratuït)</option>
+          <option value="openrouter">OpenRouter (models :free)</option>
+        </select>
+      </label>
+      <label>
+        Clau API
+        <input id="set-api-key" type="password" placeholder="Enganxa aquí la teva clau API" />
+        <small id="api-key-hint" class="hint"></small>
+      </label>
+      <label>
+        Model
+        <div class="model-row">
+          <select id="set-model"></select>
+          <button id="btn-refresh-models" type="button" class="icon-btn" title="Comprovar quins models són gratuïts">🔄</button>
+        </div>
+        <small id="model-hint" class="hint"></small>
+      </label>
+      <details id="model-report" hidden>
+        <summary id="model-report-title"></summary>
+        <ul id="model-report-list"></ul>
+      </details>
+      <p class="hint">
+        Les claus es guarden <strong>només al teu navegador</strong> (localStorage) i mai
+        surten cap a cap altre lloc que no sigui el proveïdor que triis.
+      </p>
+    </section>
+
+    <section class="settings-section">
+      <h3>🗣️ Veu</h3>
+      <label>
+        Veu de l'assistent
+        <select id="set-voice"></select>
+      </label>
+      <label>Velocitat <input id="set-rate" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+      <label>To <input id="set-pitch" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+    </section>
+
+    <section class="settings-section">
+      <h3>🧍 Avatar 3D</h3>
+      <label>
+        URL de l'avatar (.vrm o .glb)
+        <input id="set-avatar-url" type="text" placeholder="https://…/el-teu-avatar.vrm" />
+        <small class="hint">Formats suportats: <b>.vrm</b> (creat amb VRoid Studio o Avaturn) i <b>.glb</b> amb blendshapes ARKit. Puja el fitxer al teu repositori GitHub i enganxa l'URL en cru (<code>raw.githubusercontent.com/…</code>).</small>
+      </label>
+    </section>
+
+    <footer class="dialog-footer">
+      <button id="btn-reset-settings" class="btn-secondary">Restaurar valors</button>
+      <button id="btn-save-settings" class="btn-primary">Guardar</button>
+    </footer>
+  </dialog>
+
+  <!-- Onboarding: petició de clau API el primer cop -->
+  <dialog id="welcome-dialog">
+    <h2>👋 Hola! Sóc el teu assistent virtual</h2>
+    <p>
+      Per conversar necessito una clau API gratuïta. Pots obtenir-ne una en
+      uns minuts:
+    </p>
+    <ul class="welcome-list">
+      <li>
+        <strong>Google Gemini</strong> (recomanat) —
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+      </li>
+      <li>
+        <strong>OpenRouter</strong> —
+        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>
+      </li>
+    </ul>
+    <label>
+      Enganxa la teva clau API
+      <input id="welcome-api-key" type="password" placeholder="Enganxa aquí la teva clau…" />
+      <small id="welcome-hint" class="hint"></small>
+    </label>
+    <button id="btn-start" class="btn-primary btn-block">Començar a conversar 🚀</button>
+    <p class="hint center">
+      La clau es guarda únicament al teu navegador. També pots escriure'm
+      sense clau, però no podré generar respostes intel·ligents.
+    </p>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

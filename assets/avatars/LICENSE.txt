@@ -1,0 +1,5 @@
+Aquests avatars no estan coberts per la llicència MIT del projecte.
+home.glb: creat amb AvatarSDK (https://avatarsdk.com)
+dona.glb: creat amb Avaturn (https://avaturn.me)
+Obtinguts de https://github.com/met4citizen/TalkingHead
+Només per a ús no comercial.
