@@ -23,6 +23,8 @@ patró **MVC**. Pensat per publicar-se a **GitHub Pages**.
 | 🧍 Avatar 3D realista | Selector 👨 Home / 👩 Dona / 🔗 Enllaç propi (VRM o GLB amb blendshapes ARKit) |
 | 😊 Expressivitat | 7 emocions, parpelleig, gestos de cap, braços i avantbraços, i llavis que segueixen el text (visemes) |
 | 🔊 Veu | Desplegable de veus (⚡ = local, sol respondre abans); el text es llegeix per frases perquè comenci a sonar abans |
+| 📱 Web responsive | Mòbils, tauletes, PC, MacBook i pissarres digitals, en vertical i apaïsat |
+| 🧠 Selector de model | A la benvinguda, a la barra superior (Avatar · Idioma · Veu · Model · ⚙️) i a Configuració |
 | ⌨️ Fallback de teclat | També pots escriure-li si no tens micròfon |
 
 ## 🚀 Provar en local
@@ -36,7 +38,8 @@ python3 -m http.server 8000
 ```
 
 Obre `http://localhost:8000` amb **Chrome o Edge** (el reconeixement de veu de Web Speech
-API només funciona bé a Chrome/Edge). Enganxa la teva clau API gratuïta i prem 🎙️.
+API només funciona bé a Chrome/Edge). Enganxa la teva clau API gratuïta: l'app detecta si és de Gemini o d'OpenRouter,
+comprova els models gratuïts i, quan acaba, pots triar-ne un i prémer **Començar a conversar**.
 
 ### Si no tens Python ni npx
 
@@ -83,8 +86,10 @@ Per aturar el servidor, prem **Ctrl + C**. Mentre el facis servir, deixa la fine
 ```
 js/
 ├── main.js                      # Bootstrap + injecció de dependències
+├── versio.js                    # versió i autora
 ├── models/                      # ─── MODEL: estat de l'aplicació ───
 │   ├── SettingsModel.js         #   configuració persistent (localStorage)
+│   ├── QuotaError.js            #   interpretació dels errors 429
 │   ├── FreeModels.js            #   quins models són gratuïts + resultat desat
 │   ├── ConversationModel.js     #   historial, estat conversacional, idioma
 │   └── AvatarModel.js           #   estat expressiu (emoció, escoltant, parlant)
@@ -160,7 +165,7 @@ així que l'app ho comprova enviant una petició mínima a cada model:
 | 429 amb límit superior a 0 | ✅ Gratuït (quota esgotada ara) |
 | Qualsevol altra, o més de 10 s sense resposta | ❔ Sense confirmar (conserva l'estat anterior, si en té) |
 
-- **Quan es fa:** en obrir ⚙️ sense cap comprovació recent d'aquella clau, o en
+- **Quan es fa:** en introduir la clau a la benvinguda, en obrir ⚙️ sense cap comprovació recent d'aquella clau, o en
   prémer 🔄 (demana confirmació).
 - **Quant dura:** el resultat es desa 7 dies al navegador.
 - **On es veu:** a **📋 Models comprovats**, amb l'estat, el motiu i la descripció
@@ -178,6 +183,28 @@ El model inicial, abans de la primera comprovació, és `gemini-helium`.
 ### OpenRouter
 
 Es mostren els models `:free` amb preu 0 i el router `openrouter/free` (per defecte).
+
+## 🚦 Errors 429
+
+| Missatge | Com es detecta |
+|---|---|
+| El model **no és gratuït** | Gemini: quota amb límit 0 |
+| Gratuït, **RPD exhaurides** | Gemini: quota `PerDay`; OpenRouter: `free-models-per-day` |
+| Gratuït, límit per minut | Gemini: quota `PerMinute`; OpenRouter: `free-models-per-min` |
+| Proveïdor saturat | OpenRouter: límit *upstream* |
+| Tipus no indicat | El proveïdor no dona prou informació |
+
+A OpenRouter, un model de pagament sense saldo sol retornar un **402**, no un 429.
+
+## 📱 Pantalles
+
+En vertical (mòbil i tauleta) el xat va a baix; en apaïsat i escriptori, al lateral.
+A pantalles grans (≥1920 px) el text s'amplia. El reconeixement de veu depèn del
+navegador; si no n'hi ha, sempre es pot escriure.
+
+## 🏷️ Versió
+
+**v1.0.0-Alpha.1** — Eva Valverde Galcerán (definit a `js/versio.js`).
 
 ## ⚠️ Conegudes / limitations
 

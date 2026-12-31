@@ -6,7 +6,7 @@
  * serveis per saber si és de Google Gemini o d'OpenRouter, i s'ajusten el
  * desplegable de proveïdor, el text d'ajuda i el catàleg de models.
  */
-import { DEFAULT_MODEL, isFreeModel, loadReport } from '../models/FreeModels.js';
+import { DEFAULT_MODEL, isFreeModel, chooseModel, loadReport } from '../models/FreeModels.js';
 
 export class SettingsView {
   /** Temps de validesa de la caché de models (5 min). */
@@ -41,6 +41,13 @@ export class SettingsView {
     this.$welcomeKey = document.getElementById('welcome-api-key');
     this.$welcomeHint = document.getElementById('welcome-hint');
     this.$btnStart = document.getElementById('btn-start');
+    this.$welcomeModelBox = document.getElementById('welcome-model-box');
+    this.$welcomeModel = document.getElementById('welcome-model');
+    this.$welcomeModelHint = document.getElementById('welcome-model-hint');
+    this.$topModel = document.getElementById('model-selector');
+    this._welcomeRun = 0;
+    this._welcomeReady = null; // {key, provider} quan la detecció ha acabat
+    this._topRun = 0;
 
     this._bind();
     this.refreshFromModel();
@@ -70,6 +77,19 @@ export class SettingsView {
     this.$welcomeKey.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); this._startFromWelcome(); }
     });
+    this.$welcomeKey.addEventListener('input', () => this._onWelcomeKeyInput());
+
+    // Desplegable de models de la barra superior
+    this.$topModel.addEventListener('change', () => this.settings.set('model', this.$topModel.value));
+    this.settings.on('changed', ({ key }) => {
+      if (!['apiKey', 'provider', 'model', '*'].includes(key)) return;
+      const value = this.settings.get('model');
+      if (key === 'model' && [...this.$topModel.options].some((o) => o.value === value)) {
+        this.$topModel.value = value;
+        return;
+      }
+      queueMicrotask(() => this.syncTopModels()); // espera que acabi update()
+    });
   }
 
   /** Injectat des de main.js: (apiKey) => Promise<'gemini'|'openrouter'> */
@@ -94,45 +114,114 @@ export class SettingsView {
     }
   }
 
-  async _startFromWelcome() {
+  _setStartButton(disabled, text = 'Començar a conversar 🚀') {
+    this.$btnStart.disabled = disabled;
+    this.$btnStart.textContent = text;
+  }
+
+  /** La clau ha canviat: bloquegem el botó fins que acabi la nova detecció. */
+  _onWelcomeKeyInput() {
+    clearTimeout(this._welcomeTimer);
     const key = this.$welcomeKey.value.trim();
+    const run = ++this._welcomeRun;
+    this._welcomeReady = null;
+    this.$welcomeModelBox.hidden = true;
+    this.$welcomeHint.textContent = '';
+    this._setStartButton(Boolean(key));
+    if (key) this._welcomeTimer = setTimeout(() => this._detectWelcome(key, run), 700);
+  }
 
-    if (!key) {
-      // Sense clau: es pot provar la app igualment (només teclat, sense IA)
-      this.$welcome.close();
-      this.$welcome.dispatchEvent(new CustomEvent('start', { bubbles: true }));
-      return;
-    }
-    if (!this._providerDetector) {
-      // Fallback conservador pel prefix si no hi ha detector injectat
-      this._applyWelcomeKey(key, key.startsWith('AIza') ? 'gemini' : 'openrouter');
-      return;
-    }
-
-    this.$btnStart.disabled = true;
-    this.$btnStart.textContent = '🔎 Validant clau…';
+  /** Detecta proveïdor i models gratuïts abans de deixar començar. */
+  async _detectWelcome(key, run) {
+    const stale = () => run !== this._welcomeRun;
+    if (stale()) return;
+    this._setStartButton(true, '🔎 Detectant models…');
     this.$welcomeHint.textContent = '🔎 Detectant si la clau és de Google o d\'OpenRouter…';
     try {
       const provider = await this._providerDetector(key);
-      this._applyWelcomeKey(key, provider);
+      if (stale()) return;
+      const name = provider === 'gemini' ? 'Google Gemini' : 'OpenRouter';
+      this.$welcomeHint.textContent = `✅ Clau de ${name} detectada`;
+      this.$welcomeModelBox.hidden = false;
+      this.$welcomeModel.disabled = true;
+      this.$welcomeModel.replaceChildren(new Option('Comprovant models…', ''));
+      this.$welcomeModelHint.textContent = '🔎 Comprovant models…';
+
+      let warning = '';
+      // Mateixa lògica que a Configuració: només es prova si no hi ha un informe recent
+      if (provider === 'gemini' && !loadReport(key).length) {
+        this._autoTried = key;
+        try {
+          await this._freeDetector(key, (done, total) => {
+            if (!stale()) this.$welcomeModelHint.textContent = `🔎 Comprovant models… ${done}/${total}`;
+          }, { requireProof: true });
+        } catch (err) {
+          warning = `⚠️ ${err.message}`;
+        }
+        if (stale()) return;
+      }
+      const models = await this._modelLister({ provider, apiKey: key });
+      if (stale()) return;
+
+      this._addOptions(this.$welcomeModel, models);
+      if (models.some((m) => m.id === DEFAULT_MODEL[provider])) this.$welcomeModel.value = DEFAULT_MODEL[provider];
+      if (!models.length) this.$welcomeModel.add(new Option('Cap model gratuït confirmat', ''));
+      this.$welcomeModel.disabled = !models.length;
+      this.$welcomeModelHint.textContent = warning || `${models.length} models gratuïts de ${name}`;
+      this._welcomeReady = { key, provider };
+      this._setStartButton(false);
     } catch (err) {
+      if (stale()) return;
+      this.$welcomeModelBox.hidden = true;
       this.$welcomeHint.textContent = `⚠️ ${err.message}`;
-      this.$btnStart.disabled = false;
-      this.$btnStart.textContent = 'Començar a conversar 🚀';
+      this._setStartButton(false, '🔄 Tornar a provar');
     }
   }
 
-  _applyWelcomeKey(key, provider) {
-    this.settings.update({
-      apiKey: key,
-      provider,
-      model: DEFAULT_MODEL[provider],
-    });
+  _startFromWelcome() {
+    if (this.$btnStart.disabled) return;
+    const key = this.$welcomeKey.value.trim();
+
+    if (key) {
+      if (this._welcomeReady?.key !== key) {
+        clearTimeout(this._welcomeTimer);
+        this._detectWelcome(key, ++this._welcomeRun);
+        return;
+      }
+      const { provider } = this._welcomeReady;
+      this.settings.update({
+        apiKey: key,
+        provider,
+        model: this.$welcomeModel.value || DEFAULT_MODEL[provider],
+      });
+    }
+    // Sense clau: es pot provar la app igualment (només teclat, sense IA)
     this.$welcome.close();
-    this.$btnStart.disabled = false;
-    this.$btnStart.textContent = 'Començar a conversar 🚀';
-    this.$welcomeHint.textContent = '';
     this.$welcome.dispatchEvent(new CustomEvent('start', { bubbles: true }));
+  }
+
+  /** Mateix format de llista a tots els desplegables de models. */
+  _addOptions($select, models) {
+    $select.replaceChildren(...models.map((m) => new Option(m.name !== m.id ? `${m.name} — ${m.id}` : m.id, m.id)));
+  }
+
+  /** Desplegable superior: reflecteix la configuració desada. */
+  async syncTopModels() {
+    if (!this._modelLister) return;
+    const run = ++this._topRun;
+    const provider = this.settings.get('provider');
+    const apiKey = this.settings.get('apiKey');
+    let models = [];
+    if (apiKey) {
+      try { models = await this._modelLister({ provider, apiKey }); } catch (err) { console.warn('[SettingsView] Models:', err); }
+    }
+    if (run !== this._topRun) return;
+
+    this._addOptions(this.$topModel, models);
+    const used = apiKey ? chooseModel(provider, this.settings.get('model'), apiKey) : '';
+    if (used && !models.some((m) => m.id === used)) this.$topModel.prepend(new Option(`${used} (sense confirmar)`, used));
+    if (!this.$topModel.options.length) this.$topModel.add(new Option('🧠 Sense clau API', ''));
+    this.$topModel.value = used;
   }
 
   _updateKeyHint(provider) {
@@ -184,6 +273,7 @@ export class SettingsView {
     } finally {
       this._detecting = false;
       this.$btnRefreshModels.disabled = false;
+      this.syncTopModels();
     }
   }
 
@@ -256,13 +346,7 @@ export class SettingsView {
   setModelLister(fn) { this._modelLister = fn; }
 
   _fillModelSelect(models, saved) {
-    this.$model.innerHTML = '';
-    for (const m of models) {
-      const opt = document.createElement('option');
-      opt.value = m.id;
-      opt.textContent = m.name !== m.id ? `${m.name} — ${m.id}` : m.id;
-      this.$model.appendChild(opt);
-    }
+    this._addOptions(this.$model, models);
     // Selecciona el desat (si és gratuït i existeix), si no el per defecte
     const provider = this.$provider.value;
     const has = (id) => models.some((m) => m.id === id);

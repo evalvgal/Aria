@@ -8,6 +8,7 @@
  *     [lang:ca] [emo:happy]  → idioma detectat + emoció per l'avatar 3D.
  */
 import { chooseModel, isFreeModel, loadDetected, saveDetected } from '../models/FreeModels.js';
+import { classifyGemini429, classifyOpenRouter429, quotaMessage } from '../models/QuotaError.js';
 
 export class AIService {
   /** Espera màxima per model en comprovar si és gratuït. */
@@ -225,15 +226,12 @@ I'm doing great, thanks for asking! What can I do for you?`;
       if (res.status !== 429) return { free: null, reason: `Error HTTP ${res.status}.` };
 
       const { error } = await res.json();
-      const limits = [
-        ...[...(error?.message ?? '').matchAll(/limit:\s*(\d+)/g)].map((x) => Number(x[1])),
-        ...(error?.details ?? []).flatMap((d) => d.violations ?? [])
-          .filter((v) => v.quotaValue !== undefined).map((v) => Number(v.quotaValue)),
-      ];
-      if (!limits.length) return { free: null, reason: 'Error 429 sense dades de quota.' };
-      return limits.includes(0)
-        ? { free: false, reason: 'No té quota gratuïta (límit 0).' }
-        : { free: true, reason: 'Té quota gratuïta, però ara està esgotada.' };
+      const { kind, free } = classifyGemini429(error);
+      if (free === null) return { free: null, reason: 'Error 429 sense dades de quota.' };
+      if (!free) return { free: false, reason: 'No té quota gratuïta (límit 0).' };
+      const what = { rpd: 'les peticions diàries (RPD) estan exhaurides', rpm: 'has superat el límit per minut' }[kind]
+        ?? 'la quota està esgotada ara';
+      return { free: true, reason: `Té quota gratuïta, però ${what}.` };
     } catch (err) {
       return {
         free: null,
@@ -280,7 +278,7 @@ I'm doing great, thanks for asking! What can I do for you?`;
       }),
     });
 
-    if (!res.ok) throw new AIServiceError(await this._httpError(res));
+    if (!res.ok) throw new AIServiceError(await this._httpError(res, 'gemini', model));
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text).join('') ?? '';
     if (!text) throw new AIServiceError('La resposta de Gemini ha vingut buida.');
@@ -307,24 +305,30 @@ I'm doing great, thanks for asking! What can I do for you?`;
       }),
     });
 
-    if (!res.ok) throw new AIServiceError(await this._httpError(res));
+    if (!res.ok) throw new AIServiceError(await this._httpError(res, 'openrouter', model));
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content ?? '';
     if (!text) throw new AIServiceError('La resposta d\'OpenRouter ha vingut buida.');
     return text;
   }
 
-  async _httpError(res) {
+  async _httpError(res, provider = 'gemini', model = '') {
     let detail = '';
+    let error;
     try {
       const j = await res.json();
+      error = j?.error;
       detail = j?.error?.message ?? JSON.stringify(j).slice(0, 200);
     } catch { /* ignore */ }
     if (res.status === 401 || res.status === 403) {
       return 'Clau API invàlida o sense permisos. Revisa-la a la configuració ⚙️.';
     }
     if (res.status === 429) {
-      return 'Has arribat al límit del pla gratuït. Espera una estona i torna-ho a provar.';
+      const { kind } = provider === 'gemini' ? classifyGemini429(error) : classifyOpenRouter429(error, model);
+      return quotaMessage(kind, model);
+    }
+    if (res.status === 402) {
+      return `Error 402: cal saldo per fer servir «${model}» (model de pagament o compte d'OpenRouter en negatiu).`;
     }
     return `Error del proveïdor d'IA (HTTP ${res.status}). ${detail}`;
   }

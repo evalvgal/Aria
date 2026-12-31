@@ -2,7 +2,7 @@
 <html lang="ca">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="Assistent virtual 3D conversacional multilingüe" />
   <title>Assistent Virtual 3D</title>
   <link rel="stylesheet" href="css/styles.css" />
@@ -29,6 +29,11 @@
       <span id="status-text">Carregant…</span>
     </div>
     <div class="top-bar-actions">
+      <select id="avatar-selector" class="lang-select" title="Avatar">
+        <option value="home">👨 Home</option>
+        <option value="dona">👩 Dona</option>
+        <option value="custom">🔗 Enllaç propi</option>
+      </select>
       <select id="lang-selector" class="lang-select" title="Idioma del micròfon">
         <option value="auto" selected>🌐 Idioma automàtic</option>
         <option value="ca-ES">Català</option>
@@ -39,12 +44,8 @@
         <option value="it-IT">Italiano</option>
         <option value="pt-PT">Português</option>
       </select>
-      <select id="avatar-selector" class="lang-select" title="Avatar">
-        <option value="home">👨 Home</option>
-        <option value="dona">👩 Dona</option>
-        <option value="custom">🔗 Enllaç propi</option>
-      </select>
-      <select id="voice-selector" class="lang-select" title="Veu" style="max-width:14rem"></select>
+      <select id="voice-selector" class="lang-select" title="Veu"></select>
+      <select id="model-selector" class="lang-select" title="Model d'IA"></select>
       <button id="btn-settings" class="icon-btn" title="Configuració">⚙️</button>
     </div>
   </header>
@@ -122,6 +123,7 @@
       <button id="btn-reset-settings" class="btn-secondary">Restaurar valors</button>
       <button id="btn-save-settings" class="btn-primary">Guardar</button>
     </footer>
+    <p id="app-version" class="app-version"></p>
   </dialog>
 
   <!-- Onboarding: petició de clau API el primer cop -->
@@ -151,6 +153,13 @@
       La clau es guarda únicament al teu navegador. També pots escriure'm
       sense clau, però no podré generar respostes intel·ligents.
     </p>
+    <div id="welcome-model-box" hidden>
+      <label>
+        Model
+        <select id="welcome-model"></select>
+        <small id="welcome-model-hint" class="hint" aria-live="polite"></small>
+      </label>
+    </div>
   </dialog>
 
   <script type="module" src="js/main.js"></script>

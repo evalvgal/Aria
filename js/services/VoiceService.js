@@ -130,6 +130,7 @@ export class VoiceService {
 
   /** Carrega (async) la llista de veus del sistema. */
   loadVoices() {
+    if (!VoiceService.ttsSupported) return Promise.resolve([]);
     return new Promise((resolve) => {
       const voices = speechSynthesis.getVoices();
       if (voices.length) return resolve(voices);
@@ -188,6 +189,7 @@ export class VoiceService {
 
   cancelSpeech() {
     this._speechId = (this._speechId ?? 0) + 1;
+    if (!VoiceService.ttsSupported) return;
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     this._speaking = false;
   }

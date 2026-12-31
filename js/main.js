@@ -15,6 +15,7 @@ import { SceneView } from './views/SceneView.js';
 import { ChatView } from './views/ChatView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { ConversationController } from './controllers/ConversationController.js';
+import { VERSIO, AUTORA } from './versio.js';
 
 const settings = new SettingsModel();
 const conversation = new ConversationModel();
@@ -76,12 +77,19 @@ async function fillVoices() {
 }
 voiceSelect.addEventListener('change', () => settings.set('voiceURI', voiceSelect.value));
 voiceSelect.addEventListener('pointerdown', (e) => { if (voiceSelect.options.length < 2) e.preventDefault(); fillVoices(); }, { once: true });
-speechSynthesis.addEventListener('voiceschanged', fillVoices);
+window.speechSynthesis?.addEventListener('voiceschanged', fillVoices);
 settings.on('changed:voiceURI', (uri) => { voiceSelect.value = uri; });
 conversation.on('state-changed', ({ state }) => { if (state === 'speaking') fillVoices(); });
 fillVoices();
 
 /* ================== Arrencada ================== */
+document.getElementById('app-version').textContent = `${VERSIO} · ${AUTORA}`;
+
+// El xat comença sota la barra superior, tingui una fila o més
+const topBar = document.getElementById('top-bar');
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--top-h', `${topBar.offsetHeight}px`);
+}).observe(topBar);
 const statusText = document.getElementById('status-text');
 
 // Error de suport de veu
@@ -131,6 +139,9 @@ settingsView.setModelLister((opts) => aiService.listModels(opts));
 settingsView.setFreeDetector((key, onProgress, opts) => aiService.detectFreeGeminiModels(key, onProgress, opts));
 // La detecció de proveïdor (clau Google vs OpenRouter) també passa pel servei
 settingsView.setProviderDetector((key) => aiService.detectProvider(key));
+
+// Omple el desplegable de models de la barra superior
+settingsView.syncTopModels();
 
 // Hook de depuració a la consola (window.__app.avatarModel.setEmotion('happy'), etc.)
 window.__app = { settings, conversation, avatarModel, sceneView, voiceService, aiService, settingsView };

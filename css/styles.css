@@ -108,9 +108,9 @@ html, body {
 #chat-panel {
   position: fixed;
   right: 16px;
-  top: 64px;
+  top: var(--top-h, 64px);
   bottom: 16px;
-  width: min(380px, calc(100vw - 32px));
+  width: min(23.75rem, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -119,16 +119,6 @@ html, body {
   backdrop-filter: blur(12px);
   overflow: hidden;
 }
-@media (max-width: 720px) {
-  #chat-panel {
-    top: auto;
-    height: 55vh;
-    width: calc(100vw - 16px);
-    right: 8px;
-    bottom: 8px;
-  }
-}
-
 #chat-messages {
   flex: 1;
   overflow-y: auto;
@@ -182,6 +172,7 @@ html, body {
 }
 #chat-input {
   flex: 1;
+  min-width: 0;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid var(--panel-border);
   border-radius: 10px;
@@ -207,7 +198,6 @@ html, body {
   backdrop-filter: blur(6px);
   pointer-events: none;
 }
-@media (max-width: 720px) { #subtitle { bottom: calc(55vh + 12px); } }
 
 /* ---------- Diàlegs ---------- */
 dialog {
@@ -303,3 +293,80 @@ select optgroup {
 }
 
 .top-bar-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* ============================================================
+   Adaptació a totes les pantalles
+   ============================================================ */
+.lang-select, .icon-btn, .status-pill, #chat-panel { -webkit-backdrop-filter: blur(8px); }
+#top-bar {
+  gap: 8px;
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+.status-pill { flex-shrink: 0; }
+.top-bar-actions { min-width: 0; }
+.lang-select { min-width: 0; max-width: 12rem; text-overflow: ellipsis; }
+#model-selector, #voice-selector { max-width: 14rem; }
+#chat-panel {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+dialog { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+#welcome-model-box { margin-top: 12px; }
+#welcome-model { text-overflow: ellipsis; }
+.app-version { margin: 14px 0 0; text-align: center; font-size: 0.7rem; color: var(--text-dim); }
+
+/* Dispositius tàctils: zones de toc grans i sense zoom automàtic a iOS */
+@media (pointer: coarse) {
+  .lang-select, .icon-btn, .btn-primary, .btn-secondary { min-height: 44px; }
+  .icon-btn { min-width: 44px; }
+  #chat-input, label input, label select { font-size: 16px; }
+}
+
+/* Mòbils i tauletes en vertical: barra en graella i xat a baix */
+@media (max-width: 720px), (orientation: portrait) and (max-width: 1100px) {
+  #top-bar { flex-direction: column; align-items: flex-start; }
+  .top-bar-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-self: stretch;
+  }
+  .top-bar-actions .lang-select { width: 100%; max-width: none; }
+  #avatar-selector { grid-area: 1 / 1; }
+  #lang-selector { grid-area: 1 / 2 / 2 / 4; }
+  #voice-selector { grid-area: 2 / 1; }
+  #model-selector { grid-area: 2 / 2; }
+  #btn-settings { grid-area: 2 / 3; }
+  #chat-panel {
+    top: auto;
+    height: 42vh;
+    height: 42dvh;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+  }
+  #subtitle { bottom: calc(42dvh + 16px); max-height: 18dvh; overflow: hidden; }
+}
+
+/* Mòbil apaïsat: poca alçada, xat al lateral */
+@media (orientation: landscape) and (max-height: 500px) {
+  #top-bar { flex-direction: row; align-items: center; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
+  .status-pill { max-width: 25vw; flex-shrink: 1; font-size: 0.75rem; padding: 6px 10px; }
+  .top-bar-actions { display: flex; flex: 1; flex-wrap: nowrap; }
+  .top-bar-actions .lang-select { flex: 1; width: auto; }
+  #chat-panel {
+    top: var(--top-h, 60px);
+    height: auto;
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: 40vw;
+  }
+  #subtitle { left: 30%; max-width: 54vw; bottom: 8px; max-height: 30dvh; overflow: hidden; }
+}
+
+/* Monitors grans i pissarres digitals */
+@media (min-width: 1920px) and (min-height: 900px) { :root { font-size: 20px; } }
+@media (min-width: 2560px) and (min-height: 1200px) { :root { font-size: 24px; } }
